@@ -15,16 +15,50 @@ const emptyForm = {
   certificate_url: '', external_link: '', is_published: false,
 }
 
+function getTodayString() {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function AchievementForm({ initial = emptyForm, onSave, onCancel, loading }) {
   const [form, setForm] = useState(initial)
+  const [dateError, setDateError] = useState(() => {
+    if (initial?.date) {
+      const d = String(initial.date).split('T')[0]
+      if (d > getTodayString()) {
+        return 'Certificate date cannot be in the future'
+      }
+    }
+    return ''
+  })
 
   const set = (k) => (e) => {
     const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value
     setForm(f => ({ ...f, [k]: val }))
   }
 
+  const handleDateChange = (e) => {
+    const val = e.target.value
+    const todayStr = getTodayString()
+    if (val && val > todayStr) {
+      setDateError('Certificate date cannot be in the future')
+    } else {
+      setDateError('')
+    }
+    setForm(f => ({ ...f, date: val }))
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
+    const todayStr = getTodayString()
+    if (form.date && form.date > todayStr) {
+      setDateError('Certificate date cannot be in the future')
+      return
+    }
+    setDateError('')
     const payload = {
       ...form,
       description: form.description || null,
@@ -48,8 +82,14 @@ function AchievementForm({ initial = emptyForm, onSave, onCancel, loading }) {
       </FormField>
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <FormField label="Date">
-          <DatePicker value={form.date} onChange={set('date')} placeholder="Select achievement date" />
+        <FormField label="Date" error={dateError}>
+          <DatePicker
+            value={form.date}
+            onChange={handleDateChange}
+            placeholder="Select achievement date"
+            maxDate={getTodayString()}
+            error={Boolean(dateError)}
+          />
         </FormField>
         <FormField label="Issuing Organization">
           <Input value={form.organization} onChange={set('organization')} placeholder="e.g. Amazon Web Services" />
@@ -69,7 +109,9 @@ function AchievementForm({ initial = emptyForm, onSave, onCancel, loading }) {
       </label>
 
       <div className="flex gap-3 pt-1">
-        <Button type="submit" variant="primary" loading={loading}>Save achievement</Button>
+        <Button type="submit" variant="primary" loading={loading} disabled={Boolean(dateError)}>
+          Save achievement
+        </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
@@ -93,7 +135,11 @@ export default function AchievementsPage() {
       await createMutation.mutateAsync(payload)
       setShowForm(false)
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to create achievement')
+      const errorMsg =
+        err?.response?.data?.error?.issues?.[0]?.message ||
+        err?.response?.data?.message ||
+        'Failed to create achievement'
+      alert(errorMsg)
     }
   }
 
@@ -102,7 +148,11 @@ export default function AchievementsPage() {
       await updateMutation.mutateAsync({ id, data: payload })
       setEditingId(null)
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to update achievement')
+      const errorMsg =
+        err?.response?.data?.error?.issues?.[0]?.message ||
+        err?.response?.data?.message ||
+        'Failed to update achievement'
+      alert(errorMsg)
     }
   }
 

@@ -177,13 +177,37 @@ export const postParamSchema       = z.object({ params: z.object({ id: uuid }) }
 
 // ── Achievements ───────────────────────────────────────────────────────────────
 
+const isNotFutureDate = (val) => {
+  if (!val) return true
+  const today = new Date()
+  const todayLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const todayUTC = today.toISOString().split('T')[0]
+  const maxToday = todayLocal > todayUTC ? todayLocal : todayUTC
+  return val <= maxToday
+}
+
+const achievementDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+  .refine(
+    (val) => {
+      const [y, m, d] = val.split('-').map(Number)
+      const dt = new Date(y, m - 1, d)
+      return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
+    },
+    { message: 'Invalid calendar date' }
+  )
+  .refine(isNotFutureDate, { message: 'Certificate date cannot be in the future' })
+  .optional()
+  .nullable()
+
 const achievementBody = z.object({
   title:           z.string().min(1).max(200),
-  description:     z.string().max(2000).optional(),
-  date:            z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  organization:    optStr(200),
-  certificate_url: optUrl,
-  external_link:   optUrl,
+  description:     z.string().max(2000).optional().nullable(),
+  date:            achievementDateSchema,
+  organization:    optStr(200).nullable(),
+  certificate_url: optUrl.nullable(),
+  external_link:   optUrl.nullable(),
   is_published:    z.boolean().optional(),
   sort_order:      z.number().int().optional(),
 })

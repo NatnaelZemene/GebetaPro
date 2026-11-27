@@ -81,6 +81,9 @@ export function DatePicker({
   const selectedDate = useMemo(() => parseDateString(value), [value])
   const today = useMemo(() => new Date(), [])
 
+  const minDateStr = useMemo(() => (minDate ? toDateString(minDate) : ''), [minDate])
+  const maxDateStr = useMemo(() => (maxDate ? toDateString(maxDate) : ''), [maxDate])
+
   // Current view cursor state (year & month)
   const [viewDate, setViewDate] = useState(() => {
     return selectedDate ? new Date(selectedDate) : new Date()
@@ -95,6 +98,7 @@ export function DatePicker({
 
   const currentYear = viewDate.getFullYear()
   const currentMonth = viewDate.getMonth()
+  const yearStart = Math.floor(currentYear / 12) * 12
 
   const close = useCallback(() => {
     setOpen(false)
@@ -123,20 +127,30 @@ export function DatePicker({
   // Navigation handlers
   function handlePrev() {
     if (viewMode === 'day') {
-      setViewDate(new Date(currentYear, currentMonth - 1, 1))
+      const prevDate = new Date(currentYear, currentMonth - 1, 1)
+      if (minDateStr && toDateString(new Date(currentYear, currentMonth, 0)) < minDateStr) return
+      setViewDate(prevDate)
     } else if (viewMode === 'month') {
-      setViewDate(new Date(currentYear - 1, currentMonth, 1))
+      const prevYear = currentYear - 1
+      if (minDateStr && prevYear < Number(minDateStr.slice(0, 4))) return
+      setViewDate(new Date(prevYear, currentMonth, 1))
     } else if (viewMode === 'year') {
+      if (minDateStr && yearStart - 1 < Number(minDateStr.slice(0, 4))) return
       setViewDate(new Date(currentYear - 12, currentMonth, 1))
     }
   }
 
   function handleNext() {
     if (viewMode === 'day') {
-      setViewDate(new Date(currentYear, currentMonth + 1, 1))
+      const nextDate = new Date(currentYear, currentMonth + 1, 1)
+      if (maxDateStr && toDateString(nextDate).slice(0, 7) > maxDateStr.slice(0, 7)) return
+      setViewDate(nextDate)
     } else if (viewMode === 'month') {
-      setViewDate(new Date(currentYear + 1, currentMonth, 1))
+      const nextYear = currentYear + 1
+      if (maxDateStr && nextYear > Number(maxDateStr.slice(0, 4))) return
+      setViewDate(new Date(nextYear, currentMonth, 1))
     } else if (viewMode === 'year') {
+      if (maxDateStr && yearStart + 12 > Number(maxDateStr.slice(0, 4))) return
       setViewDate(new Date(currentYear + 12, currentMonth, 1))
     }
   }
@@ -152,22 +166,31 @@ export function DatePicker({
     const targetMonth = currentMonth + monthOffset
     const targetDate = new Date(currentYear, targetMonth, dayNum)
     const dateStr = toDateString(targetDate)
+    if (maxDateStr && dateStr > maxDateStr) return
+    if (minDateStr && dateStr < minDateStr) return
     emitChange(dateStr)
     close()
   }
 
   function handleSelectMonth(mIndex) {
+    const monthStr = `${currentYear}-${String(mIndex + 1).padStart(2, '0')}`
+    if (maxDateStr && monthStr > maxDateStr.slice(0, 7)) return
+    if (minDateStr && monthStr < minDateStr.slice(0, 7)) return
     setViewDate(new Date(currentYear, mIndex, 1))
     setViewMode('day')
   }
 
   function handleSelectYear(y) {
+    if (maxDateStr && y > Number(maxDateStr.slice(0, 4))) return
+    if (minDateStr && y < Number(minDateStr.slice(0, 4))) return
     setViewDate(new Date(y, currentMonth, 1))
     setViewMode('month')
   }
 
   function handleSelectToday() {
     const todayStr = toDateString(today)
+    if (maxDateStr && todayStr > maxDateStr) return
+    if (minDateStr && todayStr < minDateStr) return
     emitChange(todayStr)
     setViewDate(new Date(today))
     close()
@@ -177,6 +200,39 @@ export function DatePicker({
     e.stopPropagation()
     emitChange('')
   }
+
+  const isNextDisabled = useMemo(() => {
+    if (!maxDateStr) return false
+    if (viewMode === 'day') {
+      const nextDate = new Date(currentYear, currentMonth + 1, 1)
+      return toDateString(nextDate).slice(0, 7) > maxDateStr.slice(0, 7)
+    }
+    if (viewMode === 'month') {
+      return currentYear >= Number(maxDateStr.slice(0, 4))
+    }
+    if (viewMode === 'year') {
+      return yearStart + 11 >= Number(maxDateStr.slice(0, 4))
+    }
+    return false
+  }, [maxDateStr, viewMode, currentYear, currentMonth, yearStart])
+
+  const isPrevDisabled = useMemo(() => {
+    if (!minDateStr) return false
+    if (viewMode === 'day') {
+      const prevDate = new Date(currentYear, currentMonth, 0)
+      return toDateString(prevDate).slice(0, 7) < minDateStr.slice(0, 7)
+    }
+    if (viewMode === 'month') {
+      return currentYear <= Number(minDateStr.slice(0, 4))
+    }
+    if (viewMode === 'year') {
+      return yearStart <= Number(minDateStr.slice(0, 4))
+    }
+    return false
+  }, [minDateStr, viewMode, currentYear, currentMonth, yearStart])
+
+  const isTodayDisabled = Boolean(maxDateStr && toDateString(today) > maxDateStr) ||
+                          Boolean(minDateStr && toDateString(today) < minDateStr)
 
   // Calendar days grid computation (Monday-start)
   const calendarDays = useMemo(() => {
@@ -225,7 +281,6 @@ export function DatePicker({
   }, [currentYear, currentMonth])
 
   // Year range computation for Year view (12 years grid)
-  const yearStart = Math.floor(currentYear / 12) * 12
   const yearsList = useMemo(() => {
     return Array.from({ length: 12 }, (_, i) => yearStart + i)
   }, [yearStart])
@@ -346,8 +401,13 @@ export function DatePicker({
           <div className="flex items-center justify-between mb-3 px-1">
             <button
               type="button"
+              disabled={isPrevDisabled}
               onClick={handlePrev}
-              className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+              className={`p-1.5 rounded-lg text-ink-2 transition-colors ${
+                isPrevDisabled
+                  ? 'opacity-30 cursor-not-allowed pointer-events-none'
+                  : 'hover:text-ink hover:bg-surface-2 cursor-pointer'
+              }`}
               title="Previous"
             >
               <ChevronLeft size={16} />
@@ -368,8 +428,13 @@ export function DatePicker({
 
             <button
               type="button"
+              disabled={isNextDisabled}
               onClick={handleNext}
-              className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+              className={`p-1.5 rounded-lg text-ink-2 transition-colors ${
+                isNextDisabled
+                  ? 'opacity-30 cursor-not-allowed pointer-events-none'
+                  : 'hover:text-ink hover:bg-surface-2 cursor-pointer'
+              }`}
               title="Next"
             >
               <ChevronRight size={16} />
@@ -395,20 +460,26 @@ export function DatePicker({
                   const itemDateStr = toDateString(itemDate)
                   const isSelected = value && toDateString(selectedDate) === itemDateStr
                   const isToday = toDateString(today) === itemDateStr
+                  const isFuture = Boolean(maxDateStr && itemDateStr > maxDateStr)
+                  const isPastMin = Boolean(minDateStr && itemDateStr < minDateStr)
+                  const isDayDisabled = disabled || isFuture || isPastMin
 
                   return (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => handleSelectDate(item.day, item.isCurrentMonth, item.monthOffset)}
+                      disabled={isDayDisabled}
+                      onClick={() => !isDayDisabled && handleSelectDate(item.day, item.isCurrentMonth, item.monthOffset)}
                       className={`
                         h-9 w-full rounded-xl flex items-center justify-center text-[13px] font-medium
-                        transition-all duration-150 cursor-pointer select-none relative
+                        transition-all duration-150 select-none relative
                         ${isSelected
                           ? 'bg-ink text-canvas dark:bg-white dark:text-neutral-950 font-bold shadow-xs'
+                          : isDayDisabled
+                          ? 'text-ink-3/30 cursor-not-allowed opacity-35 hover:bg-transparent pointer-events-none'
                           : item.isCurrentMonth
-                          ? 'text-ink hover:bg-surface-2'
-                          : 'text-ink-3/40 hover:bg-surface-2/60'
+                          ? 'text-ink hover:bg-surface-2 cursor-pointer'
+                          : 'text-ink-3/40 hover:bg-surface-2/60 cursor-pointer'
                         }
                         ${isToday && !isSelected ? 'font-bold text-brand ring-1 ring-brand/40' : ''}
                       `}
@@ -429,18 +500,24 @@ export function DatePicker({
                   selectedDate.getFullYear() === currentYear &&
                   selectedDate.getMonth() === idx
                 const isCurrentMonth = today.getFullYear() === currentYear && today.getMonth() === idx
+                const monthStr = `${currentYear}-${String(idx + 1).padStart(2, '0')}`
+                const isMonthDisabled = Boolean(maxDateStr && monthStr > maxDateStr.slice(0, 7)) ||
+                                        Boolean(minDateStr && monthStr < minDateStr.slice(0, 7))
 
                 return (
                   <button
                     key={name}
                     type="button"
-                    onClick={() => handleSelectMonth(idx)}
+                    disabled={isMonthDisabled}
+                    onClick={() => !isMonthDisabled && handleSelectMonth(idx)}
                     className={`
                       py-2.5 px-3 rounded-xl text-[12.5px] font-medium text-center
-                      border transition-all duration-150 cursor-pointer
+                      border transition-all duration-150
                       ${isSelected
                         ? 'bg-ink text-canvas dark:bg-white dark:text-neutral-950 font-bold border-ink dark:border-white shadow-xs'
-                        : 'bg-surface hover:bg-surface-2 text-ink border-border/80'
+                        : isMonthDisabled
+                        ? 'bg-surface text-ink-3/30 border-border/40 cursor-not-allowed opacity-35 hover:bg-surface pointer-events-none'
+                        : 'bg-surface hover:bg-surface-2 text-ink border-border/80 cursor-pointer'
                       }
                       ${isCurrentMonth && !isSelected ? 'border-brand text-brand font-semibold' : ''}
                     `}
@@ -458,18 +535,23 @@ export function DatePicker({
               {yearsList.map(y => {
                 const isSelected = selectedDate && selectedDate.getFullYear() === y
                 const isCurrentYear = today.getFullYear() === y
+                const isYearDisabled = Boolean(maxDateStr && y > Number(maxDateStr.slice(0, 4))) ||
+                                       Boolean(minDateStr && y < Number(minDateStr.slice(0, 4)))
 
                 return (
                   <button
                     key={y}
                     type="button"
-                    onClick={() => handleSelectYear(y)}
+                    disabled={isYearDisabled}
+                    onClick={() => !isYearDisabled && handleSelectYear(y)}
                     className={`
                       py-2.5 px-3 rounded-xl text-[12.5px] font-medium text-center
-                      border transition-all duration-150 cursor-pointer
+                      border transition-all duration-150
                       ${isSelected
                         ? 'bg-ink text-canvas dark:bg-white dark:text-neutral-950 font-bold border-ink dark:border-white shadow-xs'
-                        : 'bg-surface hover:bg-surface-2 text-ink border-border/80'
+                        : isYearDisabled
+                        ? 'bg-surface text-ink-3/30 border-border/40 cursor-not-allowed opacity-35 hover:bg-surface pointer-events-none'
+                        : 'bg-surface hover:bg-surface-2 text-ink border-border/80 cursor-pointer'
                       }
                       ${isCurrentYear && !isSelected ? 'border-brand text-brand font-semibold' : ''}
                     `}
@@ -493,8 +575,11 @@ export function DatePicker({
 
             <button
               type="button"
+              disabled={isTodayDisabled}
               onClick={handleSelectToday}
-              className="text-[11.5px] font-bold text-ink hover:underline transition-colors cursor-pointer"
+              className={`text-[11.5px] font-bold text-ink transition-colors ${
+                isTodayDisabled ? 'opacity-35 cursor-not-allowed text-ink-3' : 'hover:underline cursor-pointer'
+              }`}
             >
               Today
             </button>
