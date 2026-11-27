@@ -34,7 +34,12 @@ export default function DirectoryMapPage() {
   const categories = Array.isArray(categoriesData) ? categoriesData : []
 
   const geo = useGeolocation()
-  const [radiusKm, setRadiusKm]           = useState(10)
+  const urlRadius = searchParams.get('radius') || searchParams.get('radius_km')
+  const [radiusKm, setRadiusKm]           = useState(() => {
+    if (!urlRadius) return 10
+    const parsed = parseFloat(urlRadius)
+    return !isNaN(parsed) && parsed > 0 && parsed <= 500 ? parsed : 10
+  })
   const [nearbyPins, setNearbyPins]       = useState(null)
   const [nearbyLoading, setNearbyLoading] = useState(false)
   const [nearbyError, setNearbyError]     = useState(null)

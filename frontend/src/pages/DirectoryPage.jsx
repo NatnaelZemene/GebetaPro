@@ -775,8 +775,11 @@ export default function DirectoryPage() {
   const urlLat = searchParams.get('lat') || searchParams.get('latitude')
   const urlLng = searchParams.get('lng') || searchParams.get('longitude')
   const urlRadius = searchParams.get('radius') || searchParams.get('radius_km')
-
-  const [radiusKm, setRadiusKm]   = useState(() => (urlRadius ? parseInt(urlRadius, 10) : 10))
+  const [radiusKm, setRadiusKm]   = useState(() => {
+    if (!urlRadius) return 10
+    const parsed = parseFloat(urlRadius)
+    return !isNaN(parsed) && parsed > 0 && parsed <= 500 ? parsed : 10
+  })
   const [useNearMe, setUseNearMe] = useState(() => Boolean(urlLat && urlLng))
 
   const effectiveLat = geo.lat != null ? geo.lat : (urlLat ? parseFloat(urlLat) : null)
